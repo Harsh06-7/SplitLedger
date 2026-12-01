@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Login — SplitLedger{% endblock %}
+{% block content %}
+<div class="row justify-content-center mt-5">
+  <div class="col-md-5 col-lg-4">
+    <div class="card p-4">
+      <h3 class="fw-bold mb-3">Sign In</h3>
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">{{ field.label }}</label>
+            <input type="{{ field.field.widget.input_type|default:'text' }}"
+                   name="{{ field.html_name }}"
+                   class="form-control"
+                   {% if field.field.required %}required{% endif %}>
+            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors.0 }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger py-2 small">{{ form.non_field_errors.0 }}</div>
+        {% endif %}
+        <button type="submit" class="btn btn-primary w-100">Login</button>
+      </form>
+      <div class="text-center mt-3 small">
+        New here? <a href="{% url 'accounts:signup' %}">Create an account</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

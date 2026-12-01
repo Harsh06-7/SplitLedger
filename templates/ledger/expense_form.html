@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Add Expense — {{ group.name }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="card p-4">
+      <h3 class="fw-bold mb-1">Add Expense</h3>
+      <p class="text-muted small mb-4">Group: <strong>{{ group.name }}</strong> ({{ group.currency }})</p>
+      <form method="post" id="expenseForm">
+        {% csrf_token %}
+        <div class="row g-3 mb-3">
+          <div class="col-md-8">
+            <label class="form-label fw-semibold">Title</label>
+            {{ form.title }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Amount ({{ group.currency_symbol }})</label>
+            {{ form.amount }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Category</label>
+            {{ form.category }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Paid By</label>
+            {{ form.paid_by }}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Date</label>
+            {{ form.expense_date }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Split Rule</label>
+            {{ form.split_type }}
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Notes (optional)</label>
+            {{ form.notes }}
+          </div>
+        </div>
+
+        <hr>
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h5 class="fw-bold mb-0">Participants & Shares</h5>
+          <span id="splitSummary" class="badge bg-light text-dark border"></span>
+        </div>
+
+        <div class="table-responsive mb-4">
+          <table class="table table-sm align-middle">
+            <thead>
+              <tr class="small text-muted">
+                <th>Include</th>
+                <th>Member</th>
+                <th id="splitColHeader">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for m in members %}
+                <tr>
+                  <td>
+                    <input class="form-check-input participant-check" type="checkbox" name="participants"
+                           value="{{ m.id }}" id="part_{{ m.id }}" checked>
+                  </td>
+                  <td>
+                    <label for="part_{{ m.id }}" class="fw-semibold mb-0">{{ m.username }}</label>
+                  </td>
+                  <td style="width: 220px;">
+                    <input type="number" step="0.01" min="0" name="split_value_{{ m.id }}"
+                           class="form-control form-control-sm split-input"
+                           data-user-id="{{ m.id }}" placeholder="Auto (Equal)">
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-primary">Save Expense</button>
+          <a href="{% url 'ledger:group_detail' group.id %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.querySelectorAll('#expenseForm input, #expenseForm select, #expenseForm textarea').forEach(el => {
+    if (el.type !== 'checkbox' && !el.classList.contains('form-control') && !el.classList.contains('form-select')) {
+      el.classList.add(el.tagName === 'SELECT' ? 'form-select' : 'form-control');
+    }
+  });
+
+  const splitTypeEl = document.getElementById('id_split_type');
+  const amountEl = document.getElementById('id_amount');
+  const headerEl = document.getElementById('splitColHeader');
+  const summaryEl = document.getElementById('splitSummary');
+  const checks = document.querySelectorAll('.participant-check');
+  const inputs = document.querySelectorAll('.split-input');
+
+  function updateSplitUI() {
+    const mode = splitTypeEl.value;
+    const total = parseFloat(amountEl.value) || 0;
+    const activeCount = Array.from(checks).filter(c => c.checked).length;
+
+    if (mode === 'EQUAL') {
+      headerEl.textContent = 'Estimated Equal Share';
+      inputs.forEach((inp, idx) => {
+        inp.readOnly = true;
+        if (checks[idx].checked && activeCount > 0) {
+          inp.value = (total / activeCount).toFixed(2);
+        } else {
+          inp.value = '';
+        }
+      });
+      summaryEl.textContent = `${activeCount} participant(s) selected`;
+    } else if (mode === 'PERCENTAGE') {
+      headerEl.textContent = 'Percentage (%)';
+      let sumPct = 0;
+      inputs.forEach((inp, idx) => {
+        inp.readOnly = !checks[idx].checked;
+        if (checks[idx].checked) {
+          sumPct += parseFloat(inp.value) || 0;
+        } else {
+          inp.value = '';
+        }
+      });
+      summaryEl.textContent = `Total: ${sumPct.toFixed(2)}% / 100.00%`;
+    } else {
+      headerEl.textContent = 'Exact Amount';
+      let sumAmt = 0;
+      inputs.forEach((inp, idx) => {
+        inp.readOnly = !checks[idx].checked;
+        if (checks[idx].checked) {
+          sumAmt += parseFloat(inp.value) || 0;
+        } else {
+          inp.value = '';
+        }
+      });
+      summaryEl.textContent = `Allocated: ${sumAmt.toFixed(2)} / ${total.toFixed(2)}`;
+    }
+  }
+
+  splitTypeEl.addEventListener('change', () => {
+    if (splitTypeEl.value !== 'EQUAL') {
+      inputs.forEach(inp => { inp.value = ''; });
+    }
+    updateSplitUI();
+  });
+  amountEl.addEventListener('input', updateSplitUI);
+  checks.forEach(c => c.addEventListener('change', updateSplitUI));
+  inputs.forEach(i => i.addEventListener('input', updateSplitUI));
+  updateSplitUI();
+</script>
+{% endblock %}

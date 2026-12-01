@@ -1,0 +1,291 @@
+{% extends "base.html" %}
+{% block title %}{{ group.name }} — SplitLedger{% endblock %}
+{% block body_class %}{{ theme.theme_class }}{% endblock %}
+{% block content %}
+<div class="hero-banner {{ theme.theme_class }} p-4 mb-4 shadow-sm">
+  <div class="hero-orb orb-1"></div>
+  <div class="hero-orb orb-2"></div>
+  <div class="position-relative d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1 small">
+          <li class="breadcrumb-item"><a href="{% url 'ledger:dashboard' %}" class="text-white-50">Dashboard</a></li>
+          <li class="breadcrumb-item active text-white">{{ group.name }}</li>
+        </ol>
+      </nav>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <h2 class="fw-bold mb-0">{{ group.name }}</h2>
+        <span class="badge bg-white text-dark">{{ group.currency }}</span>
+        <span class="badge bg-dark bg-opacity-50 text-white">
+          <i class="bi {{ theme.icon }} me-1"></i>{{ theme.label }}
+        </span>
+      </div>
+      <p class="mb-0 small text-white-50 mt-1">{{ group.description|default:theme.tagline }}</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'ledger:add_expense' group.id %}" class="btn btn-light fw-semibold">
+        <i class="bi bi-plus-circle me-1"></i>Add Expense
+      </a>
+      <a href="{% url 'ledger:add_settlement' group.id %}" class="btn btn-success">
+        <i class="bi bi-arrow-left-right me-1"></i>Record Settlement
+      </a>
+      <a href="{% url 'reports:monthly_analytics' group.id %}" class="btn btn-outline-light">
+        <i class="bi bi-bar-chart me-1"></i>Analytics
+      </a>
+      <div class="btn-group">
+        <a href="{% url 'reports:export_csv' group.id %}" class="btn btn-outline-light">CSV</a>
+        <a href="{% url 'reports:export_pdf' group.id %}" class="btn btn-outline-light">PDF</a>
+      </div>
+      {% if is_admin %}
+        <form method="post" action="{% url 'ledger:delete_group' group.id %}"
+              onsubmit="return confirm('Permanently delete group {{ group.name }} and all its expenses & settlements?');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">
+            <i class="bi bi-trash me-1"></i>Delete Group
+          </button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card p-3">
+      <div class="text-muted small">Total Group Spend (Net)</div>
+      <div class="fs-3 fw-bold">{{ group.currency_symbol }}{{ total_spend }}</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3">
+      <div class="text-muted small">Your Net Balance</div>
+      <div class="fs-3 fw-bold {% if my_balance > 0 %}text-success{% elif my_balance < 0 %}text-danger{% endif %}">
+        {% if my_balance > 0 %}+{% endif %}{{ group.currency_symbol }}{{ my_balance }}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3">
+      <div class="text-muted small">Suggested Transfers to Settle All</div>
+      <div class="fs-3 fw-bold">{{ transfers|length }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <!-- Simplified Settlements -->
+    <div class="card p-3 mb-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-lightning-charge text-warning me-1"></i>Simplified Settlement Plan</h5>
+      {% if transfers %}
+        <ul class="list-group list-group-flush">
+          {% for t in transfers %}
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <div class="small">
+                <strong>{{ t.from_display }}</strong>
+                <i class="bi bi-arrow-right mx-1 text-muted"></i>
+                <strong>{{ t.to_display }}</strong>
+                <div class="fw-bold text-primary">{{ group.currency_symbol }}{{ t.amount }}</div>
+              </div>
+              <a href="{% url 'ledger:add_settlement' group.id %}?payer={{ t.from_user_id }}&payee={{ t.to_user_id }}&amount={{ t.amount }}"
+                 class="btn btn-sm btn-outline-success">Settle</a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted small mb-0"><i class="bi bi-check-circle text-success me-1"></i>Everyone is settled up!</p>
+      {% endif %}
+    </div>
+
+    <!-- Member Balances -->
+    <div class="card p-3 mb-4">
+      <h5 class="fw-bold mb-3"><i class="bi bi-people me-1"></i>Member Balances</h5>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-3">
+          <thead>
+            <tr class="text-muted small">
+              <th>Member</th>
+              <th class="text-end">Paid</th>
+              <th class="text-end">Share</th>
+              <th class="text-end">Net</th>
+              {% if is_admin %}<th></th>{% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in balances %}
+              <tr>
+                <td class="fw-semibold">{{ b.display_name }}</td>
+                <td class="text-end small">{{ group.currency_symbol }}{{ b.total_paid }}</td>
+                <td class="text-end small">{{ group.currency_symbol }}{{ b.total_owed }}</td>
+                <td class="text-end fw-bold {% if b.net_balance > 0 %}text-success{% elif b.net_balance < 0 %}text-danger{% endif %}">
+                  {% if b.net_balance > 0 %}+{% endif %}{{ group.currency_symbol }}{{ b.net_balance }}
+                </td>
+                {% if is_admin %}
+                  <td class="text-end">
+                    {% if b.user_id != request.user.id %}
+                      <form method="post" action="{% url 'ledger:remove_member' group.id b.user_id %}"
+                            onsubmit="return confirm('Remove {{ b.username }} from {{ group.name }}?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1" title="Remove member">
+                          <i class="bi bi-person-x"></i>
+                        </button>
+                      </form>
+                    {% endif %}
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <form method="post" action="{% url 'ledger:add_member' group.id %}" class="d-flex gap-2">
+        {% csrf_token %}
+        <input type="text" name="identifier" class="form-control form-control-sm" placeholder="Username or email" required>
+        <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Add Member</button>
+      </form>
+    </div>
+
+    <!-- Group To-Do & Packing Checklist -->
+    <div class="card p-3 mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0"><i class="bi bi-check2-square text-primary me-1"></i>To-Do & Packing List</h5>
+        <span class="badge bg-light text-dark border">{{ completed_tasks }}/{{ tasks|length }}</span>
+      </div>
+      {% if tasks %}
+        <div class="progress mb-3" style="height: 6px;">
+          <div class="progress-bar bg-success" style="width: {{ task_progress }}%; transition: width 0.4s ease;"></div>
+        </div>
+        <ul class="list-group list-group-flush mb-3">
+          {% for t in tasks %}
+            <li class="list-group-item px-0 py-2 d-flex justify-content-between align-items-center gap-2">
+              <form method="post" action="{% url 'ledger:toggle_task' group.id t.id %}" class="d-flex align-items-center gap-2 m-0 flex-grow-1">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm p-0 border-0 bg-transparent text-start d-flex align-items-center gap-2">
+                  <i class="bi {% if t.is_completed %}bi-check-circle-fill text-success{% else %}bi-circle text-secondary{% endif %}"></i>
+                  <span class="small {% if t.is_completed %}text-decoration-line-through text-muted{% else %}fw-medium{% endif %}">
+                    {{ t.title }}
+                  </span>
+                </button>
+              </form>
+              <form method="post" action="{% url 'ledger:delete_task' group.id t.id %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm text-danger p-0 border-0 bg-transparent" title="Delete task">
+                  <i class="bi bi-x-lg small"></i>
+                </button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted small mb-3">No tasks yet. Add one below or click "+ To-Do" on any AI suggestion!</p>
+      {% endif %}
+      <form method="post" action="{% url 'ledger:add_task' group.id %}" class="d-flex gap-2">
+        {% csrf_token %}
+        <input type="text" name="title" class="form-control form-control-sm" placeholder="Add packing item or task..." required>
+        <button type="submit" class="btn btn-sm btn-primary text-nowrap">Add</button>
+      </form>
+    </div>
+
+  </div>
+
+  <div class="col-lg-8">
+    <!-- Expense Ledger -->
+    <div class="card p-3 mb-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="fw-bold mb-0"><i class="bi bi-receipt me-1"></i>Immutable Expense Ledger</h5>
+        <span class="text-muted small">Edits create offsetting reversals</span>
+      </div>
+      {% if expenses %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light small">
+              <tr>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Paid By</th>
+                <th>Split</th>
+                <th class="text-end">Amount</th>
+                <th class="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for exp in expenses %}
+                <tr class="{% if exp.is_voided %}text-muted text-decoration-line-through{% endif %}">
+                  <td class="small text-nowrap">{{ exp.expense_date }}</td>
+                  <td>
+                    <div class="fw-semibold">{{ exp.title }}</div>
+                    <div class="small text-muted">
+                      <i class="bi {{ exp.category.icon }} me-1"></i>{{ exp.category.name }}
+                      {% if exp.is_voided %}<span class="badge badge-voided ms-1">Voided</span>{% endif %}
+                      {% if exp.is_reversal %}<span class="badge badge-reversal ms-1">Reversal</span>{% endif %}
+                    </div>
+                  </td>
+                  <td class="small">{{ exp.paid_by.username }}</td>
+                  <td class="small">{{ exp.get_split_type_display }}</td>
+                  <td class="text-end fw-bold">{{ group.currency_symbol }}{{ exp.amount }}</td>
+                  <td class="text-end">
+                    {% if not exp.is_voided and not exp.is_reversal %}
+                      <form method="post" action="{% url 'ledger:void_expense' group.id exp.id %}"
+                            onsubmit="return confirm('Void this expense? This will create an offsetting reversal entry.');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Void</button>
+                      </form>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">No expenses recorded yet.</p>
+      {% endif %}
+    </div>
+
+    <!-- Settlements History -->
+    <div class="card p-3">
+      <h5 class="fw-bold mb-3"><i class="bi bi-cash-coin me-1"></i>Settlements History</h5>
+      {% if settlements %}
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light small">
+              <tr>
+                <th>Date</th>
+                <th>From → To</th>
+                <th>Note</th>
+                <th class="text-end">Amount</th>
+                <th class="text-end">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for st in settlements %}
+                <tr class="{% if st.is_voided %}text-muted text-decoration-line-through{% endif %}">
+                  <td class="small">{{ st.settled_at }}</td>
+                  <td class="small">
+                    <strong>{{ st.payer.username }}</strong> → <strong>{{ st.payee.username }}</strong>
+                    {% if st.is_voided %}<span class="badge badge-voided ms-1">Voided</span>{% endif %}
+                    {% if st.is_reversal %}<span class="badge badge-reversal ms-1">Reversal</span>{% endif %}
+                  </td>
+                  <td class="small text-muted">{{ st.note|default:"-" }}</td>
+                  <td class="text-end fw-bold">{{ group.currency_symbol }}{{ st.amount }}</td>
+                  <td class="text-end">
+                    {% if not st.is_voided and not st.is_reversal %}
+                      <form method="post" action="{% url 'ledger:void_settlement' group.id st.id %}"
+                            onsubmit="return confirm('Void this settlement?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Void</button>
+                      </form>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">No settlements recorded yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

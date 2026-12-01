@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Record Settlement — {{ group.name }}{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card p-4">
+      <h3 class="fw-bold mb-1">Record Settlement</h3>
+      <p class="text-muted small mb-3">Group: <strong>{{ group.name }}</strong> ({{ group.currency }})</p>
+      <form method="post" id="settlementForm">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label fw-semibold">{{ field.label }}</label>
+            {{ field }}
+            {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors.0 }}</div>{% endif %}
+          </div>
+        {% endfor %}
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-success">Record Settlement</button>
+          <a href="{% url 'ledger:group_detail' group.id %}" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll('#settlementForm input, #settlementForm select').forEach(el => {
+    if (!el.classList.contains('form-control') && !el.classList.contains('form-select')) {
+      el.classList.add(el.tagName === 'SELECT' ? 'form-select' : 'form-control');
+    }
+  });
+</script>
+{% endblock %}
