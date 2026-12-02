@@ -27,9 +27,9 @@ SECRET_KEY = os.environ.get(
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+DEBUG = False
+ALLOWED_HOSTS = ['.pythonanywhere.com', '127.0.0.1']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Application definition
